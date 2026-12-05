@@ -195,7 +195,11 @@ async function main(): Promise<void> {
                     FROM generate_series(1, 4000) s, generate_series(1, 100) v`);
   await pg.query(`INSERT INTO events (stream_id, version, type, data, metadata)
                   VALUES ('22222222-2222-4222-8222-222222222222', 1, 'MoneyDeposited', '{"amount":1,"reference":null}', '{"commandId":"cmd-42"}')`);
+  await pg.query(`INSERT INTO snapshots (stream_id, version, state)
+                  VALUES ('11111111-1111-4111-8111-111111111111', 99990,
+                          '{"exists":true,"id":"11111111-1111-4111-8111-111111111111","ownerName":"Hot","currency":"EUR","balance":9999000,"status":"open","version":99990}')`);
   await pg.query('ANALYZE events');
+  await pg.query('ANALYZE snapshots');
   const hot = '11111111-1111-4111-8111-111111111111';
   const total = (await pg.query('SELECT count(*)::int AS n FROM events')).rows[0].n as number;
   const sizes = (
@@ -262,8 +266,8 @@ ${cmdq}
       'Snapshots: loading an aggregate with 100,000 events',
       `${total} events in the log. Same wallet, same state, very different cost.`,
       `<span style="color:#7ee787">full replay   : ${ms(full)} ms</span>   (100000 rows through UNIQUE(stream_id, version))\n` +
-        `<span style="color:#7ee787">snapshot + tail: ${ms(tail)} ms + ${ms(snap)} ms</span>   (10 rows + 1 index probe)\n\n` +
-        `${esc(tail)}\n\n${esc(snap)}`,
+        `<span style="color:#7ee787">snapshot + tail: ${ms(tail)} ms + ${ms(snap)} ms</span>   (10 rows + the latest snapshot row)\n\n` +
+        `${esc(full.split('\n').slice(0, 3).join('\n'))}\n  ...\n\n${esc(tail)}\n\n${esc(snap)}`,
     ),
   );
   await renderCard(

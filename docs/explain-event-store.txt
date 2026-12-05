@@ -2,63 +2,63 @@
 -- sizes: table 75 MB, UNIQUE(stream_id,version) 22 MB, (tx_id,global_position) 15 MB, partial command index 16 kB
 
 -- 1. aggregate load WITHOUT a snapshot: replay all 100000 events of the hot stream
-Gather Merge (actual time=37.171..65.695 rows=100000 loops=1)
+Gather Merge (actual time=46.363..72.555 rows=100000 loops=1)
   Workers Planned: 2
   Workers Launched: 2
-  Buffers: shared hit=8616 read=1072, temp read=1692 written=1696
-  ->  Sort (actual time=33.204..37.204 rows=33333 loops=3)
+  Buffers: shared hit=8537 read=1151, temp read=1692 written=1695
+  ->  Sort (actual time=40.023..43.706 rows=33333 loops=3)
         Sort Key: version
-        Sort Method: external merge  Disk: 6360kB
-        Buffers: shared hit=8616 read=1072, temp read=1692 written=1696
-        Worker 0:  Sort Method: external merge  Disk: 3600kB
-        Worker 1:  Sort Method: external merge  Disk: 3576kB
-        ->  Parallel Seq Scan on events (actual time=0.022..18.153 rows=33333 loops=3)
+        Sort Method: external merge  Disk: 5200kB
+        Buffers: shared hit=8537 read=1151, temp read=1692 written=1695
+        Worker 0:  Sort Method: external merge  Disk: 3240kB
+        Worker 1:  Sort Method: external merge  Disk: 5096kB
+        ->  Parallel Seq Scan on events (actual time=0.021..21.928 rows=33333 loops=3)
               Filter: ((version >= 1) AND (stream_id = '11111111-1111-4111-8111-111111111111'::uuid))
               Rows Removed by Filter: 133334
-              Buffers: shared hit=8544 read=1072
+              Buffers: shared hit=8465 read=1151
 Planning:
-  Buffers: shared hit=37 read=1
-Planning Time: 0.279 ms
-Execution Time: 70.744 ms
+  Buffers: shared hit=41 read=1
+Planning Time: 0.340 ms
+Execution Time: 76.821 ms
 
 -- 2. aggregate load WITH a snapshot at v99990: read only the tail
-Index Scan using events_stream_version_uq on events (actual time=0.067..0.073 rows=10 loops=1)
+Index Scan using events_stream_version_uq on events (actual time=0.026..0.029 rows=10 loops=1)
   Index Cond: ((stream_id = '11111111-1111-4111-8111-111111111111'::uuid) AND (version >= 99991))
   Buffers: shared hit=5
-Planning Time: 0.180 ms
-Execution Time: 0.128 ms
+Planning Time: 0.080 ms
+Execution Time: 0.066 ms
 
 -- 3. ...plus the snapshot lookup itself
-Limit (actual time=0.017..0.018 rows=1 loops=1)
+Limit (actual time=0.017..0.017 rows=1 loops=1)
   Buffers: shared hit=1
   ->  Sort (actual time=0.016..0.016 rows=1 loops=1)
         Sort Key: version DESC
         Sort Method: quicksort  Memory: 25kB
         Buffers: shared hit=1
-        ->  Seq Scan on snapshots (actual time=0.004..0.005 rows=1 loops=1)
+        ->  Seq Scan on snapshots (actual time=0.005..0.005 rows=1 loops=1)
               Filter: (stream_id = '11111111-1111-4111-8111-111111111111'::uuid)
               Buffers: shared hit=1
 Planning:
   Buffers: shared hit=27
-Planning Time: 0.248 ms
-Execution Time: 0.032 ms
+Planning Time: 0.277 ms
+Execution Time: 0.035 ms
 
 -- 4. projector batch: next 500 events after the checkpoint, safe positions only
-Limit (actual time=0.033..0.157 rows=500 loops=1)
+Limit (actual time=0.031..0.155 rows=500 loops=1)
   Buffers: shared hit=14 read=1
-  ->  Index Scan using events_tx_order_idx on events (actual time=0.032..0.130 rows=500 loops=1)
-        Index Cond: ((ROW(tx_id, global_position) > ROW('1012'::xid8, '400000'::bigint)) AND (tx_id < pg_snapshot_xmin(pg_current_snapshot())))
+  ->  Index Scan using events_tx_order_idx on events (actual time=0.030..0.127 rows=500 loops=1)
+        Index Cond: ((ROW(tx_id, global_position) > ROW('1027'::xid8, '400000'::bigint)) AND (tx_id < pg_snapshot_xmin(pg_current_snapshot())))
         Buffers: shared hit=14 read=1
 Planning:
   Buffers: shared hit=3
-Planning Time: 0.099 ms
-Execution Time: 0.211 ms
+Planning Time: 0.108 ms
+Execution Time: 0.217 ms
 
 -- 5. idempotency probe: has this command already been applied?
-Index Scan using events_command_uq on events (actual time=0.014..0.015 rows=1 loops=1)
+Index Scan using events_command_uq on events (actual time=0.015..0.015 rows=1 loops=1)
   Index Cond: ((stream_id = '22222222-2222-4222-8222-222222222222'::uuid) AND ((metadata ->> 'commandId'::text) = 'cmd-42'::text))
   Buffers: shared hit=2
 Planning:
   Buffers: shared hit=8
-Planning Time: 0.094 ms
-Execution Time: 0.032 ms
+Planning Time: 0.099 ms
+Execution Time: 0.033 ms

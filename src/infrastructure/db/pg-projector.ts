@@ -224,14 +224,15 @@ export class PgProjector implements ProjectionControl {
       data: Record<string, unknown>;
       metadata: Record<string, unknown>;
       occurred_at: Date;
-      tx_id: string;
+      tx_text: string;
     }>`
       SELECT global_position, event_id, stream_id, version, type, data, metadata, occurred_at,
-             tx_id::text AS tx_id
+             tx_id::text AS tx_text
         FROM events
        WHERE (tx_id, global_position) > (${checkpoint.txId}::text::xid8, ${checkpoint.position}::bigint)
          AND tx_id < pg_snapshot_xmin(pg_current_snapshot())
-       ORDER BY tx_id, global_position
+       -- qualified on purpose: a bare 	x_id would resolve to a text output column and sort lexicographically
+       ORDER BY events.tx_id, events.global_position
        LIMIT ${this.options.batchSize}`.execute(trx);
     const rows = result.rows;
     const last = rows[rows.length - 1];
@@ -240,7 +241,7 @@ export class PgProjector implements ProjectionControl {
     for (const row of rows) await this.apply(trx, toStoredEvent(row as never));
 
     await sql`UPDATE projection_checkpoints
-                 SET tx_id = ${last.tx_id}::text::xid8,
+                 SET tx_id = ${last.tx_text}::text::xid8,
                      global_position = ${last.global_position}::bigint,
                      events_applied = events_applied + ${rows.length}
                WHERE name = ${PROJECTION_NAME}`.execute(trx);
